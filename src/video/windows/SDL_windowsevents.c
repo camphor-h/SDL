@@ -126,6 +126,13 @@
 #define MAPVK_VK_TO_VSC_EX 4
 #endif
 
+#ifndef VK_DBE_SBCSCHAR
+#define VK_DBE_SBCSCHAR 0xF3
+#endif
+#ifndef VK_DBE_DBCSCHAR
+#define VK_DBE_DBCSCHAR 0xF4
+#endif
+
 #ifndef WC_ERR_INVALID_CHARS
 #define WC_ERR_INVALID_CHARS 0x00000080
 #endif
@@ -196,6 +203,23 @@ void SDL_SetWindowsMessageHook(SDL_WindowsMessageHook callback, void *userdata)
     g_WindowsMessageHookData = userdata;
 }
 
+#if !defined(SDL_PLATFORM_XBOXONE) && !defined(SDL_PLATFORM_XBOXSERIES)
+static Uint16 WIN_VirtualKeyToScanCode(Uint16 vkCode)
+{
+    switch (vkCode) {
+    case VK_DBE_SBCSCHAR:
+    case VK_DBE_DBCSCHAR:
+        /* Windows reports these virtual keys for the Hankaku/Zenkaku key, but
+         * MapVirtualKey() returns no usable scan code for them. Use the physical
+         * scan code for the key so press, release, and repeat events are consistent.
+         */
+        return 0x29;
+    default:
+        return LOWORD(MapVirtualKey(vkCode, WIN_IsWindowsXP() ? MAPVK_VK_TO_VSC : MAPVK_VK_TO_VSC_EX));
+    }
+}
+#endif
+
 static SDL_Scancode WindowsScanCodeToSDLScanCode(LPARAM lParam, WPARAM wParam, Uint16 *rawcode, bool *virtual_key)
 {
     SDL_Scancode code;
@@ -222,7 +246,7 @@ static SDL_Scancode WindowsScanCodeToSDLScanCode(LPARAM lParam, WPARAM wParam, U
 #if !defined(SDL_PLATFORM_XBOXONE) && !defined(SDL_PLATFORM_XBOXSERIES)
         /* Windows may not report scan codes for some buttons (multimedia buttons etc).
          * Get scan code from the VK code.*/
-        scanCode = LOWORD(MapVirtualKey(vkCode, WIN_IsWindowsXP() ? MAPVK_VK_TO_VSC : MAPVK_VK_TO_VSC_EX));
+        scanCode = WIN_VirtualKeyToScanCode(vkCode);
 #endif // !defined(SDL_PLATFORM_XBOXONE) && !defined(SDL_PLATFORM_XBOXSERIES)
 
         /* Pause/Break key have a special scan code with 0xe1 prefix.
@@ -769,7 +793,7 @@ static void WIN_HandleRawKeyboardInput(Uint64 timestamp, SDL_VideoData *data, HA
 
 #if !defined(SDL_PLATFORM_XBOXONE) && !defined(SDL_PLATFORM_XBOXSERIES)
     if (!rawkeyboard->MakeCode) {
-        rawkeyboard->MakeCode = LOWORD(MapVirtualKey(rawkeyboard->VKey, WIN_IsWindowsXP() ? MAPVK_VK_TO_VSC : MAPVK_VK_TO_VSC_EX));
+        rawkeyboard->MakeCode = WIN_VirtualKeyToScanCode(rawkeyboard->VKey);
     }
 #endif
     if (!rawkeyboard->MakeCode) {
